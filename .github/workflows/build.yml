@@ -20,6 +20,27 @@ jobs:
           } else { $src = (Get-Location).Path }
           Write-Host "Sources: $src"
           "SRC=$src" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Correctif v1.0.2 (restauration exacte des reglages)
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:SRC 'Source\PluginProcessor.cpp'
+          $c = Get-Content $f -Raw
+          if ($c -notmatch 'getChildWithProperty') {
+            $fix = @'
+            for (auto* p : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                {
+                    const auto child = state.getChildWithProperty ("id", rp->getParameterID());
+                    if (! child.isValid() || ! child.hasProperty ("value")) continue;
+                    const float v = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                    if (std::abs (rp->getValue() - v) > 1.0e-6f)
+                        rp->setValueNotifyingHost (v);
+                }
+          '@
+            $c = $c.Replace("apvts.replaceState (state);", "apvts.replaceState (state);`n" + $fix)
+            Set-Content -Path $f -Value $c -NoNewline
+            Write-Host "Correctif applique"
+          }
       - name: Compiler, tester, emballer
         shell: pwsh
         run: '& "$env:SRC\ci\build-windows.ps1" -Src "$env:SRC"'
