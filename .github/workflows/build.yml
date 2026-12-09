@@ -1,3 +1,6 @@
+# Boomsound — by ismaboi.exe
+# Compile, TESTE et emballe Boomsound sur un vrai PC Windows.
+# Pour une nouvelle version : remplace juste Boomsound.zip dans le dépôt, ce fichier ne change plus.
 name: Build Boomsound (Windows)
 on:
   push:
@@ -5,6 +8,7 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Trouver les sources
@@ -16,30 +20,19 @@ jobs:
           } else { $src = (Get-Location).Path }
           Write-Host "Sources: $src"
           "SRC=$src" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Configurer
+      - name: Compiler, tester, emballer
         shell: pwsh
-        run: |
-          cmake --version
-          cmake -S "$env:SRC" -B build -A x64
-      - name: Compiler
-        shell: pwsh
-        run: cmake --build build --config Release --target Boomsound_VST3 Boomsound_Standalone --parallel
+        run: '& "$env:SRC\ci\build-windows.ps1" -Src "$env:SRC"'
       - name: Installateur
-        shell: pwsh
-        run: |
-          choco install innosetup -y --no-progress
-          $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1).FullName
-          $vst = (Resolve-Path "build/Boomsound_artefacts/Release/VST3/Boomsound.vst3").Path
-          $exe = (Resolve-Path "build/Boomsound_artefacts/Release/Standalone/Boomsound.exe").Path
-          & $iscc "/DVst3Dir=$vst" "/DStandaloneExe=$exe" "/O$pwd\output" "$env:SRC\installer\Boomsound.iss"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Fichiers
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item output\Boomsound-Setup.exe dist\
-          Compress-Archive -Path "build/Boomsound_artefacts/Release/VST3/Boomsound.vst3" -DestinationPath dist\Boomsound-VST3-manuel.zip
-      - uses: actions/upload-artifact@v4
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: Boomsound-Windows
           path: dist/*
+      - name: Rapports de test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Boomsound-Tests
+          path: test-report/
+          if-no-files-found: ignore
