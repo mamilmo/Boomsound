@@ -14,10 +14,13 @@ jobs:
             Expand-Archive -Path "Boomsound.zip" -DestinationPath "_src" -Force
             $src = (Get-ChildItem "_src" -Recurse -Filter CMakeLists.txt | Sort-Object { $_.FullName.Length } | Select-Object -First 1).DirectoryName
           } else { $src = (Get-Location).Path }
+          Write-Host "Sources: $src"
           "SRC=$src" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Configurer
         shell: pwsh
-        run: cmake -S "$env:SRC" -B build -G "Visual Studio 17 2022" -A x64
+        run: |
+          cmake --version
+          cmake -S "$env:SRC" -B build -A x64
       - name: Compiler
         shell: pwsh
         run: cmake --build build --config Release --target Boomsound_VST3 Boomsound_Standalone --parallel
@@ -25,9 +28,11 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
+          $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1).FullName
           $vst = (Resolve-Path "build/Boomsound_artefacts/Release/VST3/Boomsound.vst3").Path
           $exe = (Resolve-Path "build/Boomsound_artefacts/Release/Standalone/Boomsound.exe").Path
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DVst3Dir=$vst" "/DStandaloneExe=$exe" "/Ooutput" "$env:SRC\installer\Boomsound.iss"
+          & $iscc "/DVst3Dir=$vst" "/DStandaloneExe=$exe" "/O$pwd\output" "$env:SRC\installer\Boomsound.iss"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Fichiers
         shell: pwsh
         run: |
