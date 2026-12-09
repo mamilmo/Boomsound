@@ -1,0 +1,40 @@
+name: Build Boomsound (Windows)
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trouver les sources
+        shell: pwsh
+        run: |
+          if (Test-Path "Boomsound.zip") {
+            Expand-Archive -Path "Boomsound.zip" -DestinationPath "_src" -Force
+            $src = (Get-ChildItem "_src" -Recurse -Filter CMakeLists.txt | Sort-Object { $_.FullName.Length } | Select-Object -First 1).DirectoryName
+          } else { $src = (Get-Location).Path }
+          "SRC=$src" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Configurer
+        shell: pwsh
+        run: cmake -S "$env:SRC" -B build -G "Visual Studio 17 2022" -A x64
+      - name: Compiler
+        shell: pwsh
+        run: cmake --build build --config Release --target Boomsound_VST3 Boomsound_Standalone --parallel
+      - name: Installateur
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $vst = (Resolve-Path "build/Boomsound_artefacts/Release/VST3/Boomsound.vst3").Path
+          $exe = (Resolve-Path "build/Boomsound_artefacts/Release/Standalone/Boomsound.exe").Path
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DVst3Dir=$vst" "/DStandaloneExe=$exe" "/Ooutput" "$env:SRC\installer\Boomsound.iss"
+      - name: Fichiers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item output\Boomsound-Setup.exe dist\
+          Compress-Archive -Path "build/Boomsound_artefacts/Release/VST3/Boomsound.vst3" -DestinationPath dist\Boomsound-VST3-manuel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Boomsound-Windows
+          path: dist/*
