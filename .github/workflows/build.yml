@@ -1,9 +1,11 @@
 # Boomsound — by ismaboi.exe
 # Compile, TESTE et emballe Boomsound sur un vrai PC Windows.
-# Pour une nouvelle version : remplace juste Boomsound.zip dans le dépôt, ce fichier ne change plus.
+# Pour une nouvelle version : remplace Boomsound.zip dans le dépôt, puis pousse un tag (ex. v3.1.1)
+# ou lance le build à la main (onglet Actions > Run workflow). Un simple push ne compile plus rien.
 name: Build Boomsound (Windows)
 on:
   push:
+    tags: ['v*']
   workflow_dispatch:
 jobs:
   windows:
@@ -41,6 +43,15 @@ jobs:
             Set-Content -Path $f -Value $c -NoNewline
             Write-Host "Correctif applique"
           }
+      # Cache de compilation : on garde le dossier build (objets compilés + JUCE téléchargé).
+      # Les fichiers du zip gardent leur date d'origine, donc seuls les fichiers modifiés sont recompilés.
+      - name: Cache de compilation
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: build-win-${{ github.run_id }}
+          restore-keys: |
+            build-win-
       - name: Compiler, tester, emballer
         shell: pwsh
         run: '& "$env:SRC\ci\build-windows.ps1" -Src "$env:SRC"'
