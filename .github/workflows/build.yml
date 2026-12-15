@@ -7,6 +7,9 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+# V4 : le build publie aussi l'installeur dans les "Releases" du depot (mise a jour integree au plugin)
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -61,6 +64,21 @@ jobs:
         with:
           name: Boomsound-Windows
           path: dist/*
+      - name: Publier la Release (mise a jour depuis le plugin)
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path "$env:SRC\CMakeLists.txt" -Pattern 'project\(Boomsound VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $tag = "v$v"
+          $exe = Get-ChildItem dist -Filter '*-Setup.exe' | Select-Object -First 1
+          if ($null -eq $exe) { throw "Setup.exe introuvable" }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $tag $exe.FullName --clobber }
+          else { gh release create $tag $exe.FullName --title "Boomsound $tag" --notes "Boomsound $tag - by ismaboi.exe. Installe-le FL Studio ferme." }
+          if ($LASTEXITCODE -ne 0) { throw "Publication de la Release impossible" }
+          Write-Host "Release $tag publiee : $($exe.Name)"
       - name: Rapports de test
         if: always()
         uses: actions/upload-artifact@v4
